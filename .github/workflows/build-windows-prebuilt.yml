@@ -1,0 +1,133 @@
+name: Build Windows x64 (Prebuilt QEMU)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-msix:
+    name: Build AQEMU x64 with MSYS2 QEMU
+    runs-on: windows-latest
+
+    steps:
+      - name: Configure Git for Windows builds
+        shell: bash
+        run: |
+          git config --system core.longpaths true
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: false
+          fetch-depth: 1
+
+      - name: Setup MSYS2 UCRT64
+        id: msys2
+        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-clang
+            mingw-w64-ucrt-x86_64-lld
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-qt5-base
+            mingw-w64-ucrt-x86_64-qt5-tools
+            mingw-w64-ucrt-x86_64-libvncserver
+            mingw-w64-ucrt-x86_64-qemu
+            mingw-w64-ucrt-x86_64-qemu-image-util
+            mingw-w64-ucrt-x86_64-spice
+            mingw-w64-ucrt-x86_64-libusb
+            mingw-w64-ucrt-x86_64-usbredir
+            mingw-w64-ucrt-x86_64-python
+            git
+            diffutils
+
+      - name: Stage and validate prebuilt QEMU
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          prefix=third_party/qemu-install
+          mkdir -p "$prefix/bin" "$prefix/share"
+          cp /ucrt64/bin/qemu-*.exe "$prefix/bin/"
+          cp -r /ucrt64/share/qemu/. "$prefix/share/"
+
+          test -s "$prefix/bin/qemu-system-x86_64.exe"
+          test -s "$prefix/bin/qemu-img.exe"
+          test -s "$prefix/share/bios-256k.bin"
+          test -s "$prefix/share/keymaps/en-us"
+
+          "$prefix/bin/qemu-system-x86_64.exe" --version
+          "$prefix/bin/qemu-img.exe" --version
+          "$prefix/bin/qemu-system-x86_64.exe" -accel help | tee qemu-accelerators.txt
+          if ! grep -Eiq '^[[:space:]]*whpx[[:space:]]*$' qemu-accelerators.txt; then
+            echo 'WARNING: WHPX not advertised by the prebuilt x86-64 QEMU.'
+          fi
+          echo "Staged QEMU system executables: $(find "$prefix/bin" -maxdepth 1 -name 'qemu-system-*.exe' | wc -l)"
+
+      - name: Configure and build AQEMU
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -G Ninja -B build_win -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DAQEMU_BUNDLE_QEMU=ON \
+            -DAQEMU_STORE_BUILD=OFF \
+            -DAQEMU_QEMU_PREFIX=third_party/qemu-install \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++
+          ninja -C build_win aqemu
+          test -s build_win/aqemu.exe
+
+      - name: Package MSIX
+        id: package
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-msix.ps1 `
+            -Architecture x64 `
+            -BuildDir "${{ github.workspace }}/build_win" `
+            -MsysLocation "${{ steps.msys2.outputs.msys2-location }}" `
+            -Publisher "CN=AQEMU-Local" `
+            -IdentityName "Local.AQEMU" `
+            -PublisherDisplayName "AQEMU Local Build"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Get-ChildItem installer/out/*.msix -ErrorAction SilentlyContinue)) { throw 'MSIX missing' }
+          if (-not (Get-ChildItem installer/certs/*.cer -ErrorAction SilentlyContinue)) { throw 'Public signing certificate missing' }
+
+      - name: Upload MSIX and public certificate
+        uses: actions/upload-artifact@v7
+        with:
+          name: AQEMU-prebuilt-qemu-win64-msix
+          path: |
+            installer/out/*.msix
+            installer/certs/*.cer
+          if-no-files-found: error
+          compression-level: 1
+
+      - name: Upload portable layout
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: AQEMU-prebuilt-qemu-portable-x64
+          path: installer/msix_layout/
+          if-no-files-found: error
+          compression-level: 1
+
+      - name: Preserve layout for troubleshooting if packaging failed
+        if: ${{ !cancelled() && steps.package.outcome == 'failure' && hashFiles('installer/msix_layout/aqemu.exe') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: AQEMU-incomplete-layout-diagnostics
+          path: installer/msix_layout/
+          compression-level: 1
+          retention-days: 7
+          if-no-files-found: error
