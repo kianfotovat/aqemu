@@ -1,4 +1,4 @@
-name: Build Windows MSIX (x86_64 & ARM64)
+name: Build Windows MSIX (x86_64)
 
 # Push builds are off. Windows ARM64 and x64 are built on the Snapdragon laptop.
 on:
