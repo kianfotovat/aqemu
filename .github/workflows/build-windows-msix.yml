@@ -90,12 +90,10 @@ jobs:
       - name: Cache QEMU bundle
         id: cache-qemu
         if: github.event.inputs.rebuild_qemu != 'true'
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: third_party/qemu-install
           key: qemu-win-${{ matrix.arch }}-v3-${{ hashFiles('third_party/qemu_version.txt', '.gitmodules', 'third_party/patches/**', 'scripts/qemu_*.sh', 'scripts/build_qemu_*.sh') }}
-          restore-keys: |
-            qemu-win-${{ matrix.arch }}-v3-
 
       - name: Build QEMU from source (${{ matrix.arch }})
         if: steps.cache-qemu.outputs.cache-hit != 'true' || github.event.inputs.rebuild_qemu == 'true'
@@ -112,11 +110,21 @@ jobs:
           bash scripts/build_qemu_${{ matrix.qemu_script }}.sh
 
       - name: Save compiled QEMU immediately
-        if: steps.cache-qemu.outputs.cache-hit != 'true'
+        if: steps.cache-qemu.outputs.cache-hit != 'true' || github.event.inputs.rebuild_qemu == 'true'
         uses: actions/cache/save@v6
         with:
           path: third_party/qemu-install
-          key: ${{ steps.cache-qemu.outputs.cache-primary-key }}
+          key: qemu-win-${{ matrix.arch }}-v3-${{ hashFiles('third_party/qemu_version.txt', '.gitmodules', 'third_party/patches/**', 'scripts/qemu_*.sh', 'scripts/build_qemu_*.sh') }}
+
+      - name: Upload compiled QEMU backup
+        if: steps.cache-qemu.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: QEMU-${{ matrix.arch }}-backup
+          path: third_party/qemu-install/
+          compression-level: 1
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Configure and build AQEMU (${{ matrix.arch }})
         shell: msys2 {0}
