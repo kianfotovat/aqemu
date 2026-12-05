@@ -127,7 +127,7 @@ jobs:
             -DAQEMU_STORE_BUILD=OFF \
             -DAQEMU_QEMU_PREFIX="third_party/qemu-install" \
             ${{ matrix.cmake_flags }}
-          ninja -C ${{ matrix.build_dir }}
+          ninja -C ${{ matrix.build_dir }} aqemu
 
       - name: Split debug symbols (${{ matrix.arch }})
         shell: msys2 {0}
