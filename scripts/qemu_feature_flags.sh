@@ -297,8 +297,6 @@ aqemu_qemu_verify_install() {
 			else
 				expect_list+=(x86_64)
 			fi
-			# Also verify the other arch if that binary was installed in this prefix.
-			expect_list+=(aarch64 x86_64)
 			local checked=""
 			for t in "${expect_list[@]}"; do
 				case " $checked " in
