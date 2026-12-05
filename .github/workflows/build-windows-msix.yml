@@ -60,46 +60,6 @@ jobs:
               git
               diffutils
 
-          - arch: arm64
-            runs_on: windows-11-arm
-            target_name: win-arm64
-            msystem: CLANGARM64
-            build_dir: build_woa
-            qemu_script: win_arm64
-            cmake_flags: "-DWIN_ARM64_OPTIMIZATIONS=ON"
-            packages: >-
-              mingw-w64-clang-aarch64-toolchain
-              mingw-w64-clang-aarch64-cmake
-              mingw-w64-clang-aarch64-ninja
-              mingw-w64-clang-aarch64-pkgconf
-              mingw-w64-clang-aarch64-qt5-base
-              mingw-w64-clang-aarch64-qt5-tools
-              mingw-w64-clang-aarch64-libvncserver
-              mingw-w64-clang-aarch64-meson
-              mingw-w64-clang-aarch64-python
-              mingw-w64-clang-aarch64-glib2
-              mingw-w64-clang-aarch64-pixman
-              mingw-w64-clang-aarch64-libslirp
-              mingw-w64-clang-aarch64-spice
-              mingw-w64-clang-aarch64-libusb
-              mingw-w64-clang-aarch64-usbredir
-              mingw-w64-clang-aarch64-curl
-              mingw-w64-clang-aarch64-zstd
-              mingw-w64-clang-aarch64-brotli
-              mingw-w64-clang-aarch64-gnutls
-              mingw-w64-clang-aarch64-nettle
-              mingw-w64-clang-aarch64-gmp
-              mingw-w64-clang-aarch64-dtc
-              mingw-w64-clang-aarch64-libpng
-              mingw-w64-clang-aarch64-libjpeg-turbo
-              mingw-w64-clang-aarch64-lzo2
-              mingw-w64-clang-aarch64-bzip2
-              mingw-w64-clang-aarch64-snappy
-              mingw-w64-clang-aarch64-libssh
-              mingw-w64-clang-aarch64-libnfs
-              git
-              diffutils
-
     steps:
       - name: Configure Git for long paths
         run: git config --system core.longpaths true
@@ -146,7 +106,7 @@ jobs:
           cmake -G Ninja -B ${{ matrix.build_dir }} -S . \
             -DCMAKE_BUILD_TYPE=Release \
             -DAQEMU_BUNDLE_QEMU=ON \
-            -DAQEMU_STORE_BUILD=ON \
+            -DAQEMU_STORE_BUILD=OFF \
             -DAQEMU_QEMU_PREFIX="third_party/qemu-install" \
             ${{ matrix.cmake_flags }}
           ninja -C ${{ matrix.build_dir }}
@@ -176,13 +136,25 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-msix.ps1 `
             -Architecture "${{ matrix.arch }}" `
             -BuildDir "${{ matrix.build_dir }}" `
-            -MsysLocation "${{ steps.msys2.outputs.msys2-location }}"
+            -MsysLocation "${{ steps.msys2.outputs.msys2-location }}" `
+            -Publisher "CN=AQEMU-Local" `
+            -IdentityName "Local.AQEMU" `
+            -PublisherDisplayName "AQEMU Local Build"
 
-      - name: Upload MSIX Artifact (${{ matrix.arch }})
+      - name: Upload MSIX Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: AQEMU-${{ matrix.target_name }}-msix
-          path: installer/out/*.msix
+          name: AQEMU-win64-msix
+          path: |
+            installer/out/*.msix
+            installer/certs/*.cer
+          if-no-files-found: error
+
+      - name: Upload portable AQEMU
+        uses: actions/upload-artifact@v7
+        with:
+          name: AQEMU-portable-x64
+          path: installer/msix_layout/
           if-no-files-found: error
 
       - name: Upload debug symbols (${{ matrix.arch }})
