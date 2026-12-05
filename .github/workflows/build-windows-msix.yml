@@ -111,6 +111,13 @@ jobs:
           git config --global core.eol lf
           bash scripts/build_qemu_${{ matrix.qemu_script }}.sh
 
+      - name: Save compiled QEMU immediately
+        if: steps.cache-qemu.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: third_party/qemu-install
+          key: ${{ steps.cache-qemu.outputs.cache-primary-key }}
+
       - name: Configure and build AQEMU (${{ matrix.arch }})
         shell: msys2 {0}
         run: |
