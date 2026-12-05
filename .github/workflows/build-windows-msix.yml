@@ -61,9 +61,12 @@ jobs:
               diffutils
 
     steps:
-      - name: Configure Git for long paths
-        run: git config --system core.longpaths true
+      - name: Configure Git for Windows builds
         shell: bash
+        run: |
+          git config --system core.longpaths true
+          git config --global core.autocrlf false
+          git config --global core.eol lf
 
       - name: Check out repository
         uses: actions/checkout@v7
@@ -97,7 +100,15 @@ jobs:
       - name: Build QEMU from source (${{ matrix.arch }})
         if: steps.cache-qemu.outputs.cache-hit != 'true' || github.event.inputs.rebuild_qemu == 'true'
         shell: msys2 {0}
+        env:
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: "false"
+          GIT_CONFIG_KEY_1: core.eol
+          GIT_CONFIG_VALUE_1: lf
         run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
           bash scripts/build_qemu_${{ matrix.qemu_script }}.sh
 
       - name: Configure and build AQEMU (${{ matrix.arch }})
